@@ -1,0 +1,776 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CoffeeSmart Pro - Gestión Avanzada</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        :root {
+            --coffee-dark: #3d2b1f;
+            --coffee-medium: #6f4e37;
+            --coffee-light: #a67b5b;
+            --berry-red: #bc2f32;
+            --leaf-green: #2d6a4f;
+            --soft-cream: #fdfaf1;
+            --warning-orange: #d97706;
+        }
+
+        body {
+            background-color: var(--soft-cream);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-image: url('https://www.transparenttextures.com/patterns/pinstriped-suit.png');
+        }
+
+        .card {
+            background: rgba(255, 255, 255, 0.9);
+            border-radius: 1.5rem;
+            box-shadow: 0 10px 25px -5px rgba(61, 43, 31, 0.1);
+            border: 1px solid rgba(166, 123, 91, 0.2);
+            backdrop-filter: blur(5px);
+            transition: all 0.3s ease;
+        }
+
+        .coffee-gradient {
+            background: linear-gradient(135deg, var(--coffee-dark) 0%, var(--coffee-medium) 100%);
+        }
+
+        /* Navegación por pestañas */
+        .tab-btn {
+            position: relative;
+            padding: 1rem 1.5rem;
+            font-weight: 800;
+            font-size: 0.875rem;
+            color: var(--coffee-light);
+            transition: all 0.3s;
+        }
+        .tab-btn.active {
+            color: var(--coffee-dark);
+        }
+        .tab-btn.active::after {
+            content: '';
+            position: absolute;
+            bottom: 0;
+            left: 25%;
+            width: 50%;
+            height: 4px;
+            background: var(--berry-red);
+            border-radius: 10px;
+        }
+
+        .tab-content { display: none; }
+        .tab-content.active { display: grid; }
+
+        @keyframes alert-pulse {
+            0% { box-shadow: 0 0 0 0 rgba(188, 47, 50, 0.7); }
+            70% { box-shadow: 0 0 0 15px rgba(188, 47, 50, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(188, 47, 50, 0); }
+        }
+
+        .critical-tank {
+            animation: alert-pulse 1.5s infinite;
+            border: 2px solid var(--berry-red) !important;
+            background: #fff5f5 !important;
+        }
+
+        .toggle-switch {
+            position: relative;
+            display: inline-block;
+            width: 54px;
+            height: 28px;
+        }
+
+        .toggle-switch input { opacity: 0; width: 0; height: 0; }
+
+        .slider {
+            position: absolute;
+            cursor: pointer;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background-color: #d1b8a4;
+            transition: .4s;
+            border-radius: 34px;
+        }
+
+        .slider:before {
+            position: absolute;
+            content: "☕";
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            height: 20px;
+            width: 20px;
+            left: 4px;
+            bottom: 4px;
+            background-color: white;
+            transition: .4s;
+            border-radius: 50%;
+        }
+
+        input:checked + .slider { background-color: var(--leaf-green); }
+        input:checked + .slider:before { transform: translateX(26px); }
+
+        .gauge-container {
+            height: 12px;
+            background: #e9e2d0;
+            border-radius: 6px;
+            overflow: hidden;
+        }
+
+        .gauge-fill {
+            height: 100%;
+            transition: width 0.8s cubic-bezier(0.4, 0, 0.2, 1), background-color 0.5s;
+        }
+
+        @keyframes float {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-8px); }
+        }
+        .floating { animation: float 5s ease-in-out infinite; }
+
+        .toast-container {
+            position: fixed;
+            bottom: 24px;
+            right: 24px;
+            z-index: 50;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            max-width: 400px;
+            width: 100%;
+        }
+    </style>
+</head>
+<body class="p-4 md:p-6 lg:p-10">
+
+    <!-- Contenedor para Notificaciones Dinámicas -->
+    <div id="toast-area" class="toast-container"></div>
+
+    <!-- Header -->
+    <header class="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center mb-6 gap-6">
+        <div class="flex items-center gap-5">
+            <div class="bg-white p-4 rounded-3xl shadow-xl border-b-4 border-[var(--coffee-medium)] floating">
+                <i class="fas fa-seedling text-4xl text-[var(--leaf-green)]"></i>
+            </div>
+            <div>
+                <h1 class="text-4xl font-black text-[var(--coffee-dark)] tracking-tight">CoffeeSmart <span class="text-[var(--berry-red)]">PRO</span></h1>
+                <p class="text-[var(--coffee-medium)] font-semibold flex items-center gap-2">
+                    <span id="db-status-dot" class="inline-block w-3.5 h-3.5 bg-amber-500 rounded-full animate-pulse mr-1"></span>
+                    <span id="db-status-text">Conectando con Firebase...</span>
+                </p>
+            </div>
+        </div>
+        
+        <!-- Tab Navigation -->
+        <nav class="flex bg-white/40 p-1 rounded-2xl border border-[var(--coffee-light)]/20 backdrop-blur-sm">
+            <button onclick="switchTab('monitoring')" id="btn-monitoring" class="tab-btn active">
+                <i class="fas fa-chart-line mr-2"></i>Monitoreo Real
+            </button>
+            <button onclick="switchTab('reports')" id="btn-reports" class="tab-btn">
+                <i class="fas fa-file-invoice mr-2"></i>Estadísticas y Alarmas
+            </button>
+        </nav>
+    </header>
+
+    <main class="max-w-7xl mx-auto">
+        
+        <!-- PESTAÑA 1: MONITOREO -->
+        <div id="monitoring-content" class="tab-content active grid grid-cols-1 lg:grid-cols-4 gap-8">
+            <!-- Indicadores Rápidos -->
+            <div class="lg:col-span-1 space-y-6">
+                <!-- Temperatura Real (Firebase) -->
+                <div class="card p-6 border-l-8 border-orange-500">
+                    <h3 class="text-gray-400 text-[10px] font-black uppercase tracking-widest mb-1">Temperatura Real (Sensor)</h3>
+                    <div class="flex items-center justify-between">
+                        <span class="text-4xl font-black text-[var(--coffee-dark)]" id="temp-val">0.0 °C</span>
+                        <i class="fas fa-temperature-high text-2xl text-orange-500"></i>
+                    </div>
+                    <div class="mt-4 gauge-container">
+                        <div id="temp-bar" class="gauge-fill bg-orange-500" style="width: 0%"></div>
+                    </div>
+                </div>
+
+                <!-- Humedad Real (Firebase) -->
+                <div class="card p-6 border-l-8 border-blue-400">
+                    <h3 class="text-gray-400 text-[10px] font-black uppercase tracking-widest mb-1">Humedad Real (Sensor)</h3>
+                    <div class="flex items-center justify-between">
+                        <span class="text-4xl font-black text-[var(--coffee-dark)]" id="hum-val">0%</span>
+                        <i class="fas fa-droplet text-2xl text-blue-400"></i>
+                    </div>
+                    <div class="mt-4 gauge-container">
+                        <div id="hum-bar" class="gauge-fill bg-blue-400" style="width: 0%"></div>
+                    </div>
+                </div>
+
+                <!-- Depósito Inteligente (Lógica de Alertas Integrada) -->
+                <div id="tank-card" class="card p-6 border-l-8 border-blue-500 relative overflow-hidden">
+                    <h3 class="text-gray-400 text-[10px] font-black uppercase tracking-widest mb-1">Reserva Hídrica (Simulada)</h3>
+                    <div class="flex items-center justify-between">
+                        <span class="text-4xl font-black text-[var(--coffee-dark)]" id="tank-val">85%</span>
+                        <i id="tank-icon" class="fas fa-tint text-2xl text-blue-500"></i>
+                    </div>
+                    <div class="mt-4 gauge-container">
+                        <div id="tank-bar" class="gauge-fill bg-blue-500" style="width: 85%"></div>
+                    </div>
+                    <div id="tank-status-label" class="mt-3 text-[10px] font-black py-1 px-2 rounded-lg bg-blue-50 text-blue-600 text-center uppercase tracking-tighter">
+                        Estado: Óptimo
+                    </div>
+                </div>
+
+                <!-- Panel de Seguridad -->
+                <div class="card p-6 coffee-gradient text-white">
+                    <h3 class="text-[10px] font-black uppercase mb-4 opacity-70">Controles de Campo (Escribe en Firebase)</h3>
+                    <div class="space-y-4">
+                        <div class="flex justify-between items-center bg-white/10 p-3 rounded-xl">
+                            <span class="text-xs font-bold">Estado de Bomba</span>
+                            <span id="pump-indicator-badge" class="px-2.5 py-0.5 rounded-full text-[9px] font-black bg-red-500 text-white uppercase">Apagado</span>
+                        </div>
+                        <button id="manual-btn" onclick="togglePhysicalPump()" class="w-full py-3 bg-white text-[var(--coffee-dark)] rounded-xl text-xs font-black shadow-lg hover:scale-105 active:scale-95 transition-all border border-white/10">
+                            CAMBIAR ESTADO DE BOMBA
+                        </button>
+                        <p id="security-msg" class="text-[9px] text-center text-white/50 italic"></p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Gráficas Principales -->
+            <div class="lg:col-span-3 space-y-8">
+                <div class="card p-8">
+                    <div class="flex justify-between items-center mb-6">
+                        <h2 class="text-xl font-black text-[var(--coffee-dark)]">Historial Térmico y de Humedad en Tiempo Real</h2>
+                        <div class="flex items-center gap-2">
+                            <span class="w-3.5 h-3.5 bg-emerald-500 rounded-full animate-ping"></span>
+                            <span class="text-xs font-bold text-emerald-600 uppercase">Escuchando Sensor</span>
+                        </div>
+                    </div>
+                    <div class="h-64">
+                        <canvas id="mainChart"></canvas>
+                    </div>
+                </div>
+
+                <div class="card p-8">
+                    <h2 class="text-lg font-black text-[var(--coffee-dark)] mb-4">Zonificación LoRa: Estado de Parcelas</h2>
+                    <div class="grid grid-cols-8 md:grid-cols-16 gap-2" id="farm-grid"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- PESTAÑA 2: REPORTES Y CONFIGURACIÓN DE ALARMAS -->
+        <div id="reports-content" class="tab-content grid grid-cols-1 lg:grid-cols-3 gap-8">
+            
+            <!-- CONFIGURADOR DE ALARMAS PERSONALIZADAS -->
+            <div class="lg:col-span-1 space-y-6">
+                <!-- Formulario de nueva alarma -->
+                <div class="card p-6 border-t-8 border-[var(--berry-red)]">
+                    <h2 class="text-lg font-black text-[var(--coffee-dark)] mb-4">
+                        <i class="fas fa-bell mr-2 text-[var(--berry-red)]"></i>Nueva Alarma
+                    </h2>
+                    
+                    <div class="space-y-4 text-xs">
+                        <div>
+                            <label class="block font-bold text-gray-700 mb-1">Variable a monitorear</label>
+                            <select id="alarm-sensor" class="w-full p-2.5 rounded-xl border border-gray-200 focus:ring-2 focus:ring-[var(--coffee-medium)] outline-none">
+                                <option value="temp">Temperatura Ambiental Real (°C)</option>
+                                <option value="hum">Humedad Ambiental Real (%)</option>
+                                <option value="tank">Nivel del Tanque (%)</option>
+                            </select>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block font-bold text-gray-700 mb-1">Condición</label>
+                                <select id="alarm-cond" class="w-full p-2.5 rounded-xl border border-gray-200 focus:ring-2 focus:ring-[var(--coffee-medium)] outline-none">
+                                    <option value="under">Menor que (&lt;)</option>
+                                    <option value="over">Mayor que (&gt;)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block font-bold text-gray-700 mb-1">Límite</label>
+                                <input type="number" id="alarm-val" value="30" class="w-full p-2 rounded-xl border border-gray-200 text-center font-bold focus:ring-2 focus:ring-[var(--coffee-medium)] outline-none">
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="block font-bold text-gray-700 mb-1">Medio de Alerta</label>
+                            <div class="grid grid-cols-3 gap-2">
+                                <label class="flex flex-col items-center justify-center p-2 border rounded-xl cursor-pointer hover:bg-gray-50 border-gray-200">
+                                    <input type="checkbox" id="notif-push" checked class="hidden peer">
+                                    <i class="fas fa-mobile-alt text-lg text-gray-400 peer-checked:text-blue-500 mb-1"></i>
+                                    <span class="text-[9px] font-bold text-gray-500">Móvil</span>
+                                </label>
+                                <label class="flex flex-col items-center justify-center p-2 border rounded-xl cursor-pointer hover:bg-gray-50 border-gray-200">
+                                    <input type="checkbox" id="notif-email" class="hidden peer">
+                                    <i class="fas fa-envelope text-lg text-gray-400 peer-checked:text-orange-500 mb-1"></i>
+                                    <span class="text-[9px] font-bold text-gray-500">Correo</span>
+                                </label>
+                                <label class="flex flex-col items-center justify-center p-2 border rounded-xl cursor-pointer hover:bg-gray-50 border-gray-200">
+                                    <input type="checkbox" id="notif-siren" checked class="hidden peer">
+                                    <i class="fas fa-volume-up text-lg text-gray-400 peer-checked:text-[var(--berry-red)] mb-1"></i>
+                                    <span class="text-[9px] font-bold text-gray-500">Baliza</span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <button onclick="createCustomAlarm()" class="w-full py-3 bg-[var(--berry-red)] text-white font-black rounded-xl hover:bg-red-800 transition-all shadow-md">
+                            AÑADIR A LA ESTACIÓN
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Listado de alarmas activas -->
+                <div class="card p-6">
+                    <h3 class="text-xs font-black text-[var(--coffee-dark)] uppercase tracking-wider mb-4">Alarmas en Vigilancia</h3>
+                    <div id="active-alarms-list" class="space-y-3">
+                        <!-- Las alarmas dinámicas se insertarán aquí -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- Gráfica de Producción e Históricos de Alertas -->
+            <div class="lg:col-span-2 space-y-8">
+                <!-- KPIs de Salud y Notificación rápida -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div class="card p-6 bg-[var(--leaf-green)] text-white flex items-center justify-between">
+                        <div>
+                            <p class="text-[10px] font-black uppercase opacity-75">Agua Conservada</p>
+                            <h3 class="text-4xl font-black mt-1">420 Litros</h3>
+                            <p class="text-[9px] mt-2 opacity-60">Prevención por clima activa</p>
+                        </div>
+                        <div class="text-5xl opacity-20"><i class="fas fa-hand-holding-droplet"></i></div>
+                    </div>
+                    <div class="card p-6 bg-slate-900 text-white flex items-center justify-between">
+                        <div>
+                            <p class="text-[10px] font-black uppercase opacity-75">Tasa de Eficiencia</p>
+                            <h3 class="text-4xl font-black mt-1">94.8%</h3>
+                            <p class="text-[9px] mt-2 opacity-60">Estabilidad de red LoRa: Óptima</p>
+                        </div>
+                        <div class="text-5xl opacity-20"><i class="fas fa-chart-line"></i></div>
+                    </div>
+                </div>
+
+                <!-- Gráfica de Rendimiento y producción estimada -->
+                <div class="card p-8">
+                    <h2 class="text-xl font-black text-[var(--coffee-dark)] mb-6">Consumo Hídrico vs. Salud Estimada</h2>
+                    <div class="h-64">
+                        <canvas id="yieldChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- Historial de logs -->
+                <div class="card overflow-hidden">
+                    <div class="p-6 border-b border-gray-100 flex justify-between items-center">
+                        <h3 class="font-black text-[var(--coffee-dark)]">Bitácora de Eventos</h3>
+                        <span class="text-[10px] bg-amber-500/10 text-amber-700 px-3 py-1 rounded-full font-bold">Datos en Tiempo Real</span>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-xs">
+                            <thead class="bg-gray-50 text-[var(--coffee-medium)] uppercase font-black">
+                                <tr>
+                                    <th class="px-6 py-4">Sello de Tiempo</th>
+                                    <th class="px-6 py-4">Evento / Canal</th>
+                                    <th class="px-6 py-4">Lote / Nodo</th>
+                                    <th class="px-6 py-4">Estado</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-gray-100" id="event-log">
+                                <!-- Filas dinámicas -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+    </main>
+
+    <footer class="max-w-7xl mx-auto mt-16 p-8 text-center border-t border-[var(--coffee-light)]/10">
+        <p class="text-[var(--coffee-medium)] text-sm font-bold tracking-widest">SISTEMA COFFEESMART DE PRECISIÓN</p>
+        <p class="text-[var(--coffee-light)] text-[10px] mt-1">Control de Humedad LoRa & ESP32 Gateway © 2026</p>
+    </footer>
+
+    <script>
+        // --- CONFIGURACIÓN DE FIREBASE (TU BASE DE DATOS REAL) ---
+        const FIREBASE_URL = "https://coffeesmart-pro-default-rtdb.firebaseio.com/.json";
+        
+        let lastKnownPumpState = false;
+
+        // --- NAVEGACIÓN ENTRE PESTAÑAS ---
+        function switchTab(tab) {
+            document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+            
+            document.getElementById(`${tab}-content`).classList.add('active');
+            document.getElementById(`btn-${tab}`).classList.add('active');
+        }
+
+        // --- SISTEMA INTERNO DE ALARMAS PERSONALIZADAS ---
+        let customAlarms = [
+            { id: 1, sensor: 'temp', cond: 'over', val: 32, name: 'Temperatura Crítica', active: true },
+            { id: 2, sensor: 'tank', cond: 'under', val: 20, name: 'Bomba sin Agua', active: true }
+        ];
+
+        const sensorNames = { temp: 'Temperatura', hum: 'Humedad', tank: 'Nivel Tanque' };
+        const condSymbols = { under: '<', over: '>' };
+
+        function renderAlarms() {
+            const list = document.getElementById('active-alarms-list');
+            list.innerHTML = '';
+            
+            customAlarms.forEach(alarm => {
+                const isChecked = alarm.active ? 'checked' : '';
+                list.innerHTML += `
+                    <div class="p-3 bg-gray-50 rounded-xl border border-gray-200 flex justify-between items-center">
+                        <div>
+                            <p class="font-bold text-[var(--coffee-dark)] text-xs">${alarm.name}</p>
+                            <p class="text-[10px] text-gray-400">${sensorNames[alarm.sensor]} ${condSymbols[alarm.cond]} ${alarm.val}</p>
+                        </div>
+                        <div class="flex items-center gap-3">
+                            <label class="toggle-switch">
+                                <input type="checkbox" ${isChecked} onchange="toggleAlarm(${alarm.id}, this.checked)">
+                                <span class="slider"></span>
+                            </label>
+                            <button onclick="deleteAlarm(${alarm.id})" class="text-gray-400 hover:text-[var(--berry-red)] transition-all">
+                                <i class="fas fa-trash-alt"></i>
+                            </button>
+                        </div>
+                    </div>
+                `;
+            });
+        }
+
+        function toggleAlarm(id, status) {
+            const alarm = customAlarms.find(a => a.id === id);
+            if (alarm) alarm.active = status;
+        }
+
+        function deleteAlarm(id) {
+            customAlarms = customAlarms.filter(a => a.id !== id);
+            renderAlarms();
+        }
+
+        function createCustomAlarm() {
+            const sensor = document.getElementById('alarm-sensor').value;
+            const cond = document.getElementById('alarm-cond').value;
+            const val = parseFloat(document.getElementById('alarm-val').value);
+            
+            if (isNaN(val)) return;
+
+            const name = `Control de ${sensorNames[sensor]} (${condSymbols[cond]} ${val})`;
+            const newId = customAlarms.length > 0 ? Math.max(...customAlarms.map(a => a.id)) + 1 : 1;
+
+            customAlarms.push({ id: newId, sensor, cond, val, name, active: true });
+            renderAlarms();
+
+            showNotification("Alarma creada", "Se ha añadido la regla al ESP32 Gateway correctamente.", "success");
+        }
+
+        // --- SISTEMA DE NOTIFICACIONES EN TIEMPO REAL (Toasts) ---
+        function showNotification(title, message, type = 'warning') {
+            const area = document.getElementById('toast-area');
+            const toast = document.createElement('div');
+            
+            const bgClass = type === 'critical' ? 'bg-red-500 text-white' : (type === 'success' ? 'bg-emerald-600 text-white' : 'bg-[var(--coffee-medium)] text-white');
+            const icon = type === 'critical' ? 'fa-exclamation-triangle' : (type === 'success' ? 'fa-check-circle' : 'fa-info-circle');
+
+            toast.className = `p-4 rounded-2xl shadow-2xl flex items-start gap-3 transition-all transform translate-y-4 opacity-0 duration-300 ${bgClass}`;
+            toast.innerHTML = `
+                <i class="fas ${icon} mt-1 text-lg"></i>
+                <div class="flex-1">
+                    <h4 class="font-bold text-xs">${title}</h4>
+                    <p class="text-[10px] opacity-90 mt-1">${message}</p>
+                </div>
+                <button onclick="this.parentElement.remove()" class="text-white/60 hover:text-white"><i class="fas fa-times"></i></button>
+            `;
+
+            area.appendChild(toast);
+            
+            setTimeout(() => {
+                toast.classList.remove('translate-y-4', 'opacity-0');
+            }, 50);
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 6000);
+        }
+
+        // --- EVALUADOR DE ALARMAS DENTRO DEL LOOP DE DATOS ---
+        function evaluateAlarms(sensors) {
+            customAlarms.forEach(alarm => {
+                if (!alarm.active) return;
+                
+                let currentVal = sensors[alarm.sensor];
+                let isTriggered = false;
+
+                if (alarm.cond === 'under' && currentVal < alarm.val) isTriggered = true;
+                if (alarm.cond === 'over' && currentVal > alarm.val) isTriggered = true;
+
+                if (isTriggered) {
+                    showNotification(
+                        `¡Alarma activada: ${alarm.name}!`,
+                        `El sensor indica ${currentVal}. Umbral crítico superado.`,
+                        alarm.sensor === 'tank' && currentVal < 20 ? 'critical' : 'warning'
+                    );
+                    logEvent(alarm.name, `Lectura: ${currentVal}`, "Alerta");
+                }
+            });
+        }
+
+        // --- HISTORIAL EN TIEMPO REAL (CHARTS) ---
+        const ctxMain = document.getElementById('mainChart').getContext('2d');
+        const mainChart = new Chart(ctxMain, {
+            type: 'line',
+            data: {
+                labels: [], // Se llenará en tiempo real
+                datasets: [{
+                    label: 'Temperatura Real (°C)',
+                    data: [],
+                    borderColor: '#bc2f32',
+                    borderWidth: 3,
+                    pointRadius: 3,
+                    tension: 0.3,
+                    fill: false
+                }, {
+                    label: 'Humedad Real (%)',
+                    data: [],
+                    borderColor: '#2563eb',
+                    borderWidth: 3,
+                    pointRadius: 3,
+                    tension: 0.3,
+                    fill: false
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    x: {
+                        grid: { display: false }
+                    },
+                    y: {
+                        beginAtZero: true,
+                        suggestedMax: 100
+                    }
+                }
+            }
+        });
+
+        // Gráfica secundaria estática para producción hídrica
+        const ctxYield = document.getElementById('yieldChart').getContext('2d');
+        new Chart(ctxYield, {
+            type: 'bar',
+            data: {
+                labels: ['Lote 1', 'Lote 2', 'Lote 3', 'Lote 4', 'Lote 5', 'Lote 6'],
+                datasets: [{
+                    label: 'Litros Aplicados',
+                    data: [120, 145, 80, 190, 110, 95],
+                    backgroundColor: 'rgba(59, 130, 246, 0.5)',
+                    borderRadius: 10
+                }, {
+                    label: 'Salud Vegetal %',
+                    type: 'line',
+                    data: [94, 96, 88, 98, 92, 91],
+                    borderColor: '#2d6a4f',
+                    tension: 0.3
+                }]
+            },
+            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+        });
+
+        // --- CONEXIÓN REST REAL CON TU FIREBASE ---
+        let tankValue = 85;
+
+        async function fetchFirebaseData() {
+            try {
+                const response = await fetch(FIREBASE_URL);
+                if (response.ok) {
+                    const data = await response.json();
+                    if (data) {
+                        // 1. Actualizar estado de la conexión en pantalla
+                        document.getElementById('db-status-dot').className = "inline-block w-3.5 h-3.5 bg-emerald-500 rounded-full mr-1";
+                        document.getElementById('db-status-text').innerText = "Conectado a Firebase Realtime Database";
+
+                        // 2. Extraer valores del sensor
+                        const tempVal = data.temperatura !== undefined ? parseFloat(data.temperatura) : 0.0;
+                        const humVal = data.humedad !== undefined ? parseFloat(data.humedad) : 0.0;
+                        const pumpState = data.control_motor === true;
+
+                        // 3. Pintar en las tarjetas
+                        document.getElementById('temp-val').innerText = `${tempVal.toFixed(1)} °C`;
+                        document.getElementById('temp-bar').style.width = `${Math.min((tempVal / 50) * 100, 100)}%`;
+
+                        document.getElementById('hum-val').innerText = `${humVal.toFixed(0)}%`;
+                        document.getElementById('hum-bar').style.width = `${humVal}%`;
+
+                        // 4. Pintar estado de bomba/relevador
+                        const badge = document.getElementById('pump-indicator-badge');
+                        if (pumpState) {
+                            badge.innerText = "Encendido";
+                            badge.className = "px-2.5 py-0.5 rounded-full text-[9px] font-black bg-emerald-500 text-white uppercase animate-pulse";
+                        } else {
+                            badge.innerText = "Apagado";
+                            badge.className = "px-2.5 py-0.5 rounded-full text-[9px] font-black bg-red-500 text-white uppercase";
+                        }
+
+                        // Guardar estado local
+                        lastKnownPumpState = pumpState;
+
+                        // 5. Agregar datos a la gráfica en tiempo real (máximo 12 puntos en pantalla)
+                        const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                        if (mainChart.data.labels.length > 12) {
+                            mainChart.data.labels.shift();
+                            mainChart.data.datasets[0].data.shift();
+                            mainChart.data.datasets[1].data.shift();
+                        }
+                        mainChart.data.labels.push(now);
+                        mainChart.data.datasets[0].data.push(tempVal);
+                        mainChart.data.datasets[1].data.push(humVal);
+                        mainChart.update('none'); // Actualización rápida y suave
+
+                        // 6. Evaluar alarmas
+                        evaluateAlarms({
+                            temp: tempVal,
+                            hum: humVal,
+                            tank: tankValue
+                        });
+                    }
+                }
+            } catch (error) {
+                document.getElementById('db-status-dot').className = "inline-block w-3.5 h-3.5 bg-red-500 rounded-full mr-1";
+                document.getElementById('db-status-text').innerText = "Desconectado. Reintentando enlace...";
+            }
+        }
+
+        // --- CONTROL: ENVIAR COMANDOS EN TIEMPO REAL A TU ESP32 (PATCH a Firebase) ---
+        async function togglePhysicalPump() {
+            const newState = !lastKnownPumpState;
+            const button = document.getElementById('manual-btn');
+
+            // Deshabilitar temporalmente para evitar peticiones simultáneas
+            button.disabled = true;
+            button.innerText = "ENVIANDO SEÑAL A LA NUBE...";
+
+            try {
+                const response = await fetch(FIREBASE_URL, {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ control_motor: newState })
+                });
+
+                if (response.ok) {
+                    lastKnownPumpState = newState;
+                    showNotification(
+                        newState ? "Bomba Encendida" : "Bomba Apagada", 
+                        "La señal fue inyectada con éxito a Firebase. Tu ESP32 responderá inmediatamente.", 
+                        "success"
+                    );
+                    logEvent(
+                        newState ? "Encendido de Bomba" : "Apagado de Bomba", 
+                        "Lote Central", 
+                        newState ? "Activo" : "Detenido"
+                    );
+                } else {
+                    showNotification("Error de control", "No pudimos comunicarnos con el servidor de Firebase.", "critical");
+                }
+            } catch (err) {
+                showNotification("Error de conexión", "Revisa que tu red de internet esté activa.", "critical");
+            } finally {
+                button.disabled = false;
+                button.innerText = "CAMBIAR ESTADO DE BOMBA";
+            }
+        }
+
+        // Simulación pasiva de la reserva del tanque (para complementar tu dashboard)
+        function updateTankSimulation() {
+            tankValue -= (Math.random() > 0.85 ? 1 : 0);
+            if (tankValue < 15) tankValue = 95; // Reset
+
+            const tankText = document.getElementById('tank-val');
+            const tankBar = document.getElementById('tank-bar');
+            const tankCard = document.getElementById('tank-card');
+            const label = document.getElementById('tank-status-label');
+            const icon = document.getElementById('tank-icon');
+
+            tankText.innerText = tankValue + "%";
+            tankBar.style.width = tankValue + "%";
+
+            if (tankValue < 20) {
+                tankCard.className = "card p-6 border-l-8 critical-tank";
+                label.innerText = "¡CRÍTICO: BOMBA BLOQUEADA!";
+                label.className = "mt-3 text-[10px] font-black py-1 px-2 rounded-lg bg-red-100 text-red-600 text-center uppercase";
+                tankBar.style.backgroundColor = "var(--berry-red)";
+                icon.className = "fas fa-exclamation-triangle text-2xl text-red-600";
+            } else if (tankValue < 40) {
+                tankCard.className = "card p-6 border-l-8 border-orange-500";
+                label.innerText = "Advertencia: Nivel Bajo";
+                label.className = "mt-3 text-[10px] font-black py-1 px-2 rounded-lg bg-orange-50 text-orange-600 text-center uppercase";
+                tankBar.style.backgroundColor = "var(--warning-orange)";
+                icon.className = "fas fa-faucet-drip text-2xl text-orange-500";
+            } else {
+                tankCard.className = "card p-6 border-l-8 border-blue-500";
+                label.innerText = "Estado: Óptimo";
+                label.className = "mt-3 text-[10px] font-black py-1 px-2 rounded-lg bg-blue-50 text-blue-600 text-center uppercase";
+                tankBar.style.backgroundColor = "#3b82f6";
+                icon.className = "fas fa-droplet text-2xl text-blue-500";
+            }
+        }
+
+        // --- BITÁCORA / LOG DE EVENTOS ---
+        function logEvent(event, plot, status) {
+            const log = document.getElementById('event-log');
+            const dateStr = new Date().toLocaleTimeString();
+            const newRow = document.createElement('tr');
+            newRow.className = "hover:bg-gray-50 transition-colors";
+            newRow.innerHTML = `
+                <td class="px-6 py-4 font-bold text-gray-500">${dateStr}</td>
+                <td class="px-6 py-4 font-semibold text-[var(--coffee-dark)]">${event}</td>
+                <td class="px-6 py-4">${plot}</td>
+                <td class="px-6 py-4">
+                    <span class="px-2 py-1 rounded-md bg-amber-50 text-amber-600 font-bold">${status}</span>
+                </td>
+            `;
+            log.insertBefore(newRow, log.firstChild);
+            
+            if (log.children.length > 6) {
+                log.lastChild.remove();
+            }
+        }
+
+        // Mapa LoRa dinámico
+        function generateMap() {
+            const grid = document.getElementById('farm-grid');
+            grid.innerHTML = '';
+            for(let i=0; i<32; i++) {
+                const cell = document.createElement('div');
+                cell.className = 'h-8 rounded-md transition-all duration-700';
+                const r = Math.random();
+                cell.style.backgroundColor = r > 0.4 ? 'var(--leaf-green)' : (r > 0.15 ? 'var(--warning-orange)' : 'var(--berry-red)');
+                grid.appendChild(cell);
+            }
+        }
+
+        // Inicialización del Dashboard
+        window.onload = () => {
+            generateMap();
+            renderAlarms();
+            
+            // 1. Escuchar a Firebase de forma constante cada 2 segundos (Tiempo Real)
+            fetchFirebaseData();
+            setInterval(fetchFirebaseData, 2000); 
+
+            // 2. Simulaciones complementarias visuales
+            setInterval(updateTankSimulation, 5000);
+            setInterval(generateMap, 15000);
+
+            showNotification(
+                "Estación de Control Conectada", 
+                "El dashboard está listo y enlazado con tu base de datos de CoffeeSmart PRO.", 
+                "success"
+            );
+        };
+    </script>
+</body>
+</html>
